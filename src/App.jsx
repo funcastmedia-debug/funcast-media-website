@@ -957,7 +957,7 @@ export default function App() {
   const progress = useRef(null);
 
   useEffect(() => {
-    document.title = "Funcast.Media — Personal branding agency";
+    document.title = "Funcast.Media — Personal Branding Agency for Founders & Creators";
     document.documentElement.lang = "en";
 
     /* scroll progress bar */
