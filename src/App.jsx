@@ -13,6 +13,7 @@ const SITE = {
   linkedin: "https://linkedin.com/company/funcastmedia",
   youtube: "https://youtube.com/@funcastmedia",
   email: "funcastmedia@gmail.com",
+  formEndpoint: "https://formsubmit.co/ajax/funcastmedia@gmail.com",
 };
 
 function MailIcon({ size = 18, color = "currentColor" }) {
@@ -800,26 +801,21 @@ function Faq() {
 /* ------------------------------ contact ------------------------------ */
 
 function Contact({ plan, setPlan }) {
-  const [form, setForm] = useState({ name: "", email: "", msg: "" });
+  const [form, setForm] = useState({ name: "", email: "", msg: "", honey: "" });
   const [bad, setBad] = useState({});
-  const [sent, setSent] = useState(false);
-  const [mailUrls, setMailUrls] = useState({ mailto: "", gmail: "" });
+  const [status, setStatus] = useState("idle"); // idle | sending | sent | error
+  const [errorMsg, setErrorMsg] = useState("");
   const nameRef = useRef(null);
   const emailRef = useRef(null);
 
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const set = (k) => (e) => {
+    setForm((prev) => ({ ...prev, [k]: e.target.value }));
+    if (bad[k]) setBad((prev) => ({ ...prev, [k]: false }));
+    if (status === "error") { setStatus("idle"); setErrorMsg(""); }
+  };
 
-  const submit = (e) => {
-    e.preventDefault();
-    const errs = {
-      name: !form.name.trim(),
-      email: !/^\S+@\S+\.\S+$/.test(form.email),
-    };
-    setBad(errs);
-    if (errs.name) return nameRef.current.focus();
-    if (errs.email) return emailRef.current.focus();
-
-    const subject = `New Inquiry from ${form.name.trim()} - ${plan || "General Inquiry"}`;
+  const mailtoFallback = () => {
+    const subject = `New Inquiry from ${form.name.trim() || "Website Visitor"} - ${plan || "General Inquiry"}`;
     const body = [
       "New Inquiry via Funcast.Media",
       "",
@@ -828,17 +824,72 @@ function Contact({ plan, setPlan }) {
       `Interested in: ${plan || "Not sure yet"}`,
       form.msg.trim() ? `Message: ${form.msg.trim()}` : null,
     ].filter((line) => line !== null).join("\n");
+    return `mailto:${SITE.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
 
-    const mailto = `mailto:${SITE.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SITE.email)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const submit = async (e) => {
+    e.preventDefault();
+    if (status === "sending") return;
 
-    setMailUrls({ mailto, gmail });
-
-    if (typeof window !== "undefined") {
-      window.open(gmail, "_blank", "noopener,noreferrer");
+    // Honeypot check for spam bots
+    if (form.honey) {
+      setStatus("sent");
+      return;
     }
 
-    setSent(true);
+    const name = form.name.trim();
+    const email = form.email.trim();
+    const errs = {
+      name: !name,
+      email: !/^\S+@\S+\.\S+$/.test(email),
+    };
+    setBad(errs);
+    if (errs.name) return nameRef.current?.focus();
+    if (errs.email) return emailRef.current?.focus();
+
+    setStatus("sending");
+    setErrorMsg("");
+
+    try {
+      const res = await fetch(SITE.formEndpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          name,
+          email,
+          _replyto: email,
+          package: plan || "Not sure yet",
+          message: form.msg.trim() || "(No message provided)",
+          _subject: `New Inquiry from ${name} - ${plan || "General Inquiry"}`,
+          _template: "table",
+          _captcha: "false",
+          _honey: "",
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === "false" || data.success === false) {
+        throw new Error(data.message || "Could not send message right now.");
+      }
+
+      setStatus("sent");
+    } catch (err) {
+      setStatus("error");
+      setErrorMsg(
+        err?.message ||
+          "Could not send your message right now. Please try again or email us directly."
+      );
+    }
+  };
+
+  const resetForm = () => {
+    setStatus("idle");
+    setErrorMsg("");
+    setBad({});
+    setForm({ name: "", email: "", msg: "", honey: "" });
   };
 
   return (
@@ -850,14 +901,51 @@ function Contact({ plan, setPlan }) {
             Tell us a bit about you and where you want your name to go. We’ll write back within {SITE.responseTime}.
           </p>
         </Rv>
-        <Rv as="form" className={sent ? "sent" : ""} noValidate onSubmit={submit}>
+        <Rv as="form" className={status === "sent" ? "sent" : ""} noValidate onSubmit={submit}>
+          {/* Hidden spam-bot honeypot */}
+          <input
+            type="text"
+            name="_honey"
+            value={form.honey}
+            onChange={set("honey")}
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            style={{ display: "none" }}
+          />
           <div className="field">
             <label htmlFor="name">Your name</label>
-            <input id="name" name="name" autoComplete="name" required ref={nameRef} value={form.name} onChange={set("name")} style={bad.name ? { borderColor: "#b3261e" } : undefined} />
+            <input
+              id="name"
+              name="name"
+              autoComplete="name"
+              required
+              ref={nameRef}
+              value={form.name}
+              onChange={set("name")}
+              aria-invalid={bad.name || undefined}
+              style={bad.name ? { borderColor: "#b3261e" } : undefined}
+            />
+            {bad.name && <span className="field-err">Please enter your name.</span>}
           </div>
           <div className="field">
             <label htmlFor="email">Email</label>
-            <input id="email" name="email" type="email" autoComplete="email" required ref={emailRef} value={form.email} onChange={set("email")} style={bad.email ? { borderColor: "#b3261e" } : undefined} />
+            <input
+              id="email"
+              name="email"
+              type="email"
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="email"
+              required
+              ref={emailRef}
+              value={form.email}
+              onChange={set("email")}
+              aria-invalid={bad.email || undefined}
+              style={bad.email ? { borderColor: "#b3261e" } : undefined}
+            />
+            {bad.email && <span className="field-err">Please enter a valid email address.</span>}
           </div>
           <div className="field">
             <label htmlFor="plan">I’m interested in</label>
@@ -870,48 +958,37 @@ function Contact({ plan, setPlan }) {
             <label htmlFor="msg">Tell us about you</label>
             <textarea id="msg" name="msg" value={form.msg} onChange={set("msg")}></textarea>
           </div>
-          <Btn type="submit">Send message</Btn>
+          {status === "error" && (
+            <div className="form-error" role="alert">
+              <p>{errorMsg}</p>
+              <a href={mailtoFallback()}>Email {SITE.email} directly &rarr;</a>
+            </div>
+          )}
+          <Btn type="submit" disabled={status === "sending"}>
+            {status === "sending" ? "Sending…" : "Send message"}
+          </Btn>
           <div className="thanks" role="status" aria-live="polite">
-            <p style={{ margin: "0 0 12px", fontSize: "24px", lineHeight: 1.25, fontFamily: "var(--serif)" }}>
-              Inquiry ready to send
+            <p style={{ margin: "0 0 12px", fontSize: "28px", lineHeight: 1.2, fontFamily: "var(--serif)" }}>
+              Message sent.
             </p>
-            <p style={{ margin: "0 0 20px", fontSize: "15px", color: "#55554f", lineHeight: 1.45 }}>
-              Your inquiry is addressed to <b>{SITE.email}</b>. If Gmail didn’t open automatically, click below:
+            <p style={{ margin: "0 0 22px", fontSize: "15px", color: "#55554f", lineHeight: 1.5, fontFamily: "var(--sans)" }}>
+              Thanks, <b>{form.name.trim()}</b>! Your inquiry has been delivered to <b>{SITE.email}</b>. We’ll write back within {SITE.responseTime}.
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center", marginTop: 8 }}>
-              <a
-                href={mailUrls.gmail || `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SITE.email)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="thanks-btn-primary"
-              >
-                <MailIcon size={18} color="#ffffff" />
-                <span>Open in Gmail</span>
-              </a>
-              <a
-                href={mailUrls.mailto || `mailto:${SITE.email}`}
-                className="thanks-btn-secondary"
-              >
-                <span>Default Mail App</span>
-              </a>
               <button
                 type="button"
-                onClick={() => { setSent(false); setForm({ name: "", email: "", msg: "" }); }}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "var(--bg)",
-                  textDecoration: "underline",
-                  cursor: "pointer",
-                  fontFamily: "var(--sans)",
-                  fontSize: "15px",
-                  fontWeight: 500,
-                  padding: "8px 12px",
-                  opacity: 0.85,
-                }}
+                onClick={resetForm}
+                className="thanks-btn-primary"
               >
-                Send another message &rarr;
+                <span>Send another message</span>
               </button>
+              <a
+                href={mailtoFallback()}
+                className="thanks-btn-secondary"
+              >
+                <MailIcon size={16} color="currentColor" />
+                <span>Open mail app</span>
+              </a>
             </div>
           </div>
         </Rv>
@@ -1024,9 +1101,7 @@ export default function App() {
 
       <a
         className="wa"
-        href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SITE.email)}&su=${encodeURIComponent("Inquiry via Funcast.Media")}`}
-        target="_blank"
-        rel="noopener noreferrer"
+        href={`mailto:${SITE.email}?subject=${encodeURIComponent("Inquiry via Funcast.Media")}`}
         aria-label="Email Funcast.Media"
       >
         <MailIcon size={17} color="currentColor" />
@@ -1150,8 +1225,13 @@ form{display:flex;flex-direction:column;gap:20px}
 .field textarea{resize:vertical;min-height:90px}
 .contact .btn{border-color:var(--bg);color:var(--fg);background:var(--bg);align-self:flex-start;padding:15px 32px}
 .contact .btn:hover{background:transparent;color:var(--bg)}
+.contact .btn:disabled{opacity:.65;cursor:wait}
+.field-err{font-size:13px;color:#b3261e;margin-top:4px;font-family:var(--sans)}
+.form-error{padding:14px 16px;border:1px solid #b3261e;border-radius:10px;background:rgba(179,38,30,.06);font-family:var(--sans);font-size:14px;color:#7a1914;line-height:1.45}
+.form-error p{margin:0 0 6px}
+.form-error a{color:#0b0b0b;font-weight:600;text-decoration:underline}
 .thanks{display:none;font-family:var(--serif);font-size:32px;line-height:1.2}
-form.sent .field,form.sent .btn{display:none}
+form.sent .field,form.sent .btn,form.sent .form-error{display:none}
 form.sent .thanks{display:block}
 .thanks-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:10px;background:#0b0b0b!important;color:#ffffff!important;border:1.5px solid #0b0b0b!important;border-radius:999px;padding:14px 28px;font:600 15px var(--sans);text-decoration:none!important;cursor:pointer;transition:transform .25s var(--ease),background .25s var(--ease);box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .thanks-btn-primary:hover{background:#2a2a28!important;color:#ffffff!important;transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.35)}
