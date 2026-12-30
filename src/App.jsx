@@ -6,6 +6,10 @@ import { useState, useEffect, useRef, Fragment, cloneElement, isValidElement } f
    below (REELS, INDUSTRIES, PLANS, TESTIMONIALS, FAQ) to change content.
    ===================================================================== */
 
+const isLocalDev =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
 const SITE = {
   name: "Funcast.Media",
   responseTime: "24 hours",
@@ -13,7 +17,7 @@ const SITE = {
   linkedin: "https://linkedin.com/company/funcastmedia",
   youtube: "https://youtube.com/@funcastmedia",
   email: "funcastmedia@gmail.com",
-  formEndpoint: "https://formsubmit.co/ajax/funcastmedia@gmail.com",
+  formEndpoint: isLocalDev ? "https://www.funcast.media/api/contact" : "/api/contact",
 };
 
 function MailIcon({ size = 18, color = "currentColor" }) {
@@ -860,19 +864,15 @@ function Contact({ plan, setPlan }) {
         body: JSON.stringify({
           name,
           email,
-          _replyto: email,
           package: plan || "Not sure yet",
-          message: form.msg.trim() || "(No message provided)",
-          _subject: `New Inquiry from ${name} - ${plan || "General Inquiry"}`,
-          _template: "table",
-          _captcha: "false",
+          message: form.msg.trim(),
           _honey: "",
         }),
       });
 
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.success === "false" || data.success === false) {
-        throw new Error(data.message || "Could not send message right now.");
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || "Could not send message right now.");
       }
 
       setStatus("sent");
