@@ -818,7 +818,7 @@ function Contact({ plan, setPlan }) {
     if (status === "error") { setStatus("idle"); setErrorMsg(""); }
   };
 
-  const mailtoFallback = () => {
+  const gmailFallback = () => {
     const subject = `New Inquiry from ${form.name.trim() || "Website Visitor"} - ${plan || "General Inquiry"}`;
     const body = [
       "New Inquiry via Funcast.Media",
@@ -828,7 +828,7 @@ function Contact({ plan, setPlan }) {
       `Interested in: ${plan || "Not sure yet"}`,
       form.msg.trim() ? `Message: ${form.msg.trim()}` : null,
     ].filter((line) => line !== null).join("\n");
-    return `mailto:${SITE.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SITE.email)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
 
   const submit = async (e) => {
@@ -961,7 +961,7 @@ function Contact({ plan, setPlan }) {
           {status === "error" && (
             <div className="form-error" role="alert">
               <p>{errorMsg}</p>
-              <a href={mailtoFallback()}>Email {SITE.email} directly &rarr;</a>
+              <a href={gmailFallback()} target="_blank" rel="noopener noreferrer">Open in Gmail &rarr;</a>
             </div>
           )}
           <Btn type="submit" disabled={status === "sending"}>
@@ -983,11 +983,13 @@ function Contact({ plan, setPlan }) {
                 <span>Send another message</span>
               </button>
               <a
-                href={mailtoFallback()}
+                href={gmailFallback()}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="thanks-btn-secondary"
               >
                 <MailIcon size={16} color="currentColor" />
-                <span>Open mail app</span>
+                <span>Open in Gmail</span>
               </a>
             </div>
           </div>
@@ -1010,7 +1012,11 @@ function Footer() {
             <p className="ft-tag">Personal branding, done properly.</p>
           </div>
           <nav className="cols" aria-label="Footer">
-            <a href={`mailto:${SITE.email}`}>{SITE.email}</a>
+            <a
+              href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SITE.email)}&su=${encodeURIComponent("Inquiry via Funcast.Media")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >{SITE.email}</a>
             <a href={SITE.instagram} target="_blank" rel="noopener noreferrer">Instagram</a>
             <a href={SITE.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
             <a href={SITE.youtube} target="_blank" rel="noopener noreferrer">YouTube</a>
@@ -1101,8 +1107,10 @@ export default function App() {
 
       <a
         className="wa"
-        href={`mailto:${SITE.email}?subject=${encodeURIComponent("Inquiry via Funcast.Media")}`}
-        aria-label="Email Funcast.Media"
+        href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SITE.email)}&su=${encodeURIComponent("Inquiry via Funcast.Media")}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Email Funcast.Media on Gmail"
       >
         <MailIcon size={17} color="currentColor" />
         <span>Email us</span>
